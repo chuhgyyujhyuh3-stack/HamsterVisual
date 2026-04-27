@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hamster Business — Инфо-карта переходов</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --bg: #09090b; --bg2: #18181b; --bg3: #27272a; --bg4: #3f3f46;
+  --accent: #8b5cf6; --accent2: #06b6d4; --accent3: #d946ef;
+  --warn: #f59e0b; --red: #f43f5e; --green: #10b981;
+  --text: #fafafa; --text2: #a1a1aa; --text3: #71717a;
+  --radius: 20px; --radius-sm: 12px; --radius-xs: 8px;
+  --glass: rgba(24, 24, 27, 0.7);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --shadow: 0 16px 40px rgba(0,0,0,0.4);
+}
+html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; }
+body { display: flex; flex-direction: column; }
+h1,h2,h3,h4,h5 { font-family: 'Outfit', sans-serif; font-weight: 700; line-height: 1.2; letter-spacing: -0.5px; }
+
+/* Grid Background */
+.bg-grid { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: url('data:image/svg+xml;utf8,<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="1"/></pattern></defs><rect width="100%" height="100%" fill="transparent"/><rect width="100%" height="100%" fill="url(%23grid)"/></svg>'); z-index: 0; pointer-events: none; }
+
+/* Top Bar */
+.top-bar { position: absolute; top: 20px; left: 20px; z-index: 100; display: flex; gap: 16px; }
+.btn { background: var(--glass); backdrop-filter: blur(10px); border: 1px solid var(--glass-border); color: var(--text); padding: 12px 20px; border-radius: var(--radius-sm); font-size: 14px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px; text-decoration: none; transition: all .3s; }
+.btn:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); transform: translateY(-2px); box-shadow: var(--shadow); }
+.btn-accent { background: linear-gradient(135deg, var(--accent), var(--accent3)); border: none; }
+.btn-accent:hover { box-shadow: 0 0 20px rgba(139, 92, 246, 0.4); }
+
+.zoom-controls { position: absolute; bottom: 30px; right: 30px; z-index: 100; display: flex; flex-direction: column; gap: 8px; background: var(--glass); backdrop-filter: blur(10px); padding: 8px; border-radius: var(--radius-sm); border: 1px solid var(--glass-border); }
+.zoom-btn { background: transparent; border: none; color: var(--text2); width: 40px; height: 40px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all .2s; }
+.zoom-btn:hover { background: rgba(255,255,255,0.1); color: var(--text); }
+
+/* Canvas Container */
+#canvas-container { position: relative; width: 100%; height: 100%; overflow: hidden; cursor: grab; z-index: 10; }
+#canvas-container:active { cursor: grabbing; }
+#canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; display: flex; flex-direction: column; gap: 100px; padding: 100px; }
+
+/* Giant Blocks */
+.giant-block { background: rgba(24, 24, 27, 0.4); border: 2px dashed rgba(255, 255, 255, 0.05); border-radius: 40px; padding: 60px; min-width: 2400px; display: flex; flex-direction: column; position: relative; }
+.giant-block::before { content:''; position:absolute; top:-2px; left:-2px; width:calc(100% + 4px); height:calc(100% + 4px); border-radius:42px; background:linear-gradient(135deg, rgba(139,92,246,0.3), rgba(6,182,212,0.1)); z-index:-1; pointer-events:none; opacity:0.5; }
+.giant-title { font-size: 48px; margin-bottom: 40px; background: linear-gradient(135deg, #fff, var(--text2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; display: flex; align-items: center; gap: 20px; z-index: 10; position:relative; }
+.giant-title i { color: var(--accent); width: 48px; height: 48px; }
+
+/* Scheme Area */
+.scheme-area { position: relative; min-height: 900px; width: 100%; }
+
+/* Nodes */
+.node { position: absolute; background: var(--bg2); border: 1px solid var(--glass-border); border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; z-index: 10; transition: all .3s; width: 280px; }
+.node:hover { border-color: var(--accent); transform: translateY(-4px); box-shadow: 0 16px 40px rgba(139,92,246,0.2); background: var(--bg3); }
+.node.start { border-top: 4px solid var(--green); }
+.node.hub { border-color: var(--accent); background: rgba(139,92,246,0.1); border-width: 2px; }
+.node.condition { border-radius: 40px; border-top: 4px solid var(--warn); border-bottom: 4px solid var(--warn); }
+.node.action { border-top: 4px solid var(--accent2); }
+.node.offline { border-top: 4px solid var(--text3); opacity: 0.8; }
+.node i { width: 32px; height: 32px; color: var(--accent2); }
+.node.hub i { color: var(--accent); width: 40px; height: 40px; }
+.node h4 { font-size: 16px; color: #fff; }
+.node p { font-size: 13px; color: var(--text2); }
+.node-btn { background: rgba(255,255,255,0.05); padding: 6px 12px; border-radius: 6px; font-size: 12px; margin-top: 8px; width: 100%; border: 1px solid rgba(255,255,255,0.1); color: var(--text); }
+.node-badge { position: absolute; top: -10px; right: -10px; background: var(--red); color: #fff; font-size: 11px; padding: 4px 8px; border-radius: 10px; font-weight: bold; }
+.node-open { border-style: dashed; border-color: var(--warn); }
+
+/* Edges layer */
+.edges-svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
+.edge-line { fill: none; stroke: rgba(139,92,246,0.6); stroke-width: 4px; stroke-dasharray: 8; animation: dash 20s linear infinite; }
+.edge-arrow { fill: rgba(139,92,246,0.9); }
+.edge-line-yes { stroke: rgba(16,185,129,0.7); }
+.edge-line-no { stroke: rgba(244,63,94,0.7); }
+.edge-line-neutral { stroke: rgba(113,113,122,0.7); }
+@keyframes dash { to { stroke-dashoffset: -1000; } }
+
+.edge-label { position: absolute; background: var(--bg2); border: 1px solid var(--glass-border); padding: 6px 14px; border-radius: 12px; font-size: 14px; font-weight: 700; z-index: 5; transform: translate(-50%, -50%); color: var(--text); box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+.edge-label.yes { color: var(--green); border-color: rgba(16,185,129,0.4); }
+.edge-label.no { color: var(--red); border-color: rgba(244,63,94,0.4); }
+
+/* Explanation Panels */
+.panels-container { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 32px; margin-top: 80px; position: relative; z-index: 10; }
+.panel { background: var(--glass); backdrop-filter: blur(20px); border: 1px solid var(--glass-border); border-radius: var(--radius); padding: 40px; }
+.panel h3 { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; font-size: 24px; }
+.panel h3.res { color: var(--green); }
+.panel h3.desc { color: var(--accent2); }
+.panel h3.open { color: var(--warn); }
+.panel ul { list-style: none; display: flex; flex-direction: column; gap: 16px; }
+.panel ul li { display: flex; align-items: flex-start; gap: 12px; font-size: 16px; color: var(--text2); line-height: 1.5; }
+.panel ul li i { width: 20px; height: 20px; margin-top: 2px; flex-shrink: 0; }
+.panel.res ul li i { color: var(--green); }
+.panel.desc ul li i { color: var(--accent2); }
+.panel.open ul li i { color: var(--warn); }
+
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+
+<div class="top-bar">
+  <a href="index.html" class="btn"><i data-lucide="arrow-left"></i> Назад к дизайну</a>
+  <div class="btn btn-accent"><i data-lucide="map"></i> Карта переходов v1.1</div>
+</div>
+
+<div class="zoom-controls">
+  <button class="zoom-btn" id="zoom-in" title="Увеличить"><i data-lucide="zoom-in"></i></button>
+  <button class="zoom-btn" id="zoom-out" title="Уменьшить"><i data-lucide="zoom-out"></i></button>
+  <button class="zoom-btn" id="zoom-reset" title="Сбросить"><i data-lucide="maximize"></i></button>
+</div>
+
+<div id="canvas-container">
+  <div id="canvas">
+    
+    <!-- BLOCK 1: START -->
+    <div class="giant-block" id="block1">
+      <div class="giant-title"><i data-lucide="rocket"></i> Блок 1. Старт игры</div>
+      
+      <div class="scheme-area">
+        <svg class="edges-svg" width="100%" height="100%">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" class="edge-arrow" /></marker>
+            <marker id="arrow-yes" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="rgba(16,185,129,0.9)" /></marker>
+            <marker id="arrow-no" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="rgba(244,63,94,0.9)" /></marker>
+            <marker id="arrow-neu" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="rgba(113,113,122,0.9)" /></marker>
+          </defs>
+          <g id="svg-edges-1"></g>
+        </svg>
+        <div id="labels-1"></div>
+        
+        <div class="node start" id="b1-1" style="left: 0px; top: 300px;">
+          <i data-lucide="play-circle"></i><h4>Запуск игры</h4><p>Клик по иконке</p>
+        </div>
+        
+        <div class="node action" id="b1-2" style="left: 400px; top: 300px;">
+          <i data-lucide="building"></i><h4>Логотип студии</h4><p>Короткий экран</p>
+          <div class="node-btn">Афоня (2 пальца)</div>
+        </div>
+        
+        <div class="node action" id="b1-3" style="left: 800px; top: 300px;">
+          <i data-lucide="loader"></i><h4>Загрузка игры</h4><p>Основной экран загрузки</p>
+        </div>
+        
+        <div class="node offline" id="b1-4" style="left: 800px; top: 500px;">
+          <i data-lucide="activity"></i><h4>Долгая загрузка</h4><p>Хомяк в колесе + полоса</p>
+        </div>
+        
+        <div class="node condition" id="b1-5" style="left: 1200px; top: 300px;">
+          <i data-lucide="help-circle"></i><h4>Первый вход?</h4><p>Фоновая проверка</p>
+        </div>
+        
+        <div class="node hub" id="b1-6" style="left: 1600px; top: 100px;">
+          <i data-lucide="store"></i><h4>Главный экран бизнеса</h4><p>Первый запуск</p>
+        </div>
+        
+        <div class="node action" id="b1-7" style="left: 2000px; top: 100px;">
+          <i data-lucide="graduation-cap"></i><h4>Обучение с Афоней</h4><p>Афоня снизу + сообщение</p>
+          <div class="node-btn">Кнопка "Пропустить"</div>
+          <div class="node-badge">- Ресурсы</div>
+        </div>
+        
+        <div class="node condition" id="b1-8" style="left: 1600px; top: 500px;">
+          <i data-lucide="clock"></i><h4>Отсутствовал > 1ч?</h4><p>Фоновая проверка</p>
+        </div>
+        
+        <div class="node action" id="b1-9" style="left: 2000px; top: 350px;">
+          <i data-lucide="coins"></i><h4>Окно офлайн-дохода</h4><p>Заработанная сумма</p>
+          <div class="node-btn">Кнопка "Супер!"</div>
+        </div>
+        
+        <div class="node hub" id="b1-10" style="left: 2000px; top: 650px;">
+          <i data-lucide="store"></i><h4>Главный экран бизнеса</h4><p>Обычный старт</p>
+        </div>
+        
+      </div>
+      
+      <div class="panels-container">
+        <div class="panel res">
+          <h3 class="res"><i data-lucide="check-circle"></i> Решения</h3>
+          <ul>
+            <li><i></i> Есть логотип студии.</li>
+            <li><i></i> После него идёт основной экран загрузки.</li>
+            <li><i></i> Проверка первого входа происходит в фоне.</li>
+            <li><i></i> Первый вход автоматически запускает обучение.</li>
+            <li><i></i> Офлайн-доход проверяется и показывается при > 1 часа.</li>
+          </ul>
+        </div>
+        <div class="panel desc">
+          <h3 class="desc"><i data-lucide="file-text"></i> Описание</h3>
+          <ul>
+            <li><i></i> Путь игрока от запуска приложения до главного экрана.</li>
+            <li><i></i> Обучение стартует прямо с главного экрана.</li>
+            <li><i></i> Обычная загрузка между сценами отличается от стартовой.</li>
+          </ul>
+        </div>
+        <div class="panel open">
+          <h3 class="open"><i data-lucide="help-circle"></i> Открытые вопросы</h3>
+          <ul>
+            <li><i></i> Нужна ли вступительная катсцена?</li>
+            <li><i></i> Как именно выглядит основной экран загрузки?</li>
+            <li><i></i> Будут ли на экране загрузки подсказки?</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    
+    <!-- BLOCK 2: MAIN MENU -->
+    <div class="giant-block" id="block2" style="min-width: 2800px;">
+      <div class="giant-title"><i data-lucide="layout-dashboard"></i> Блок 2. Главное меню / Бизнес</div>
+      
+      <div class="scheme-area">
+        <svg class="edges-svg" width="100%" height="100%">
+          <g id="svg-edges-2"></g>
+        </svg>
+        <div id="labels-2"></div>
+        
+        <div class="node hub" id="b2-hub" style="left: 1200px; top: 400px; width: 300px; height: 180px; justify-content:center;">
+          <i data-lucide="store"></i><h4>Главный Экран</h4><p>Центральный хаб</p>
+        </div>
+        
+        <!-- Top Row Nodes -->
+        <div class="node action" id="b2-1" style="left: 0px; top: 50px;">
+          <i data-lucide="user-circle"></i><h4>Мини-панель профиля</h4><p>Аватар, ник, уровень</p>
+          <div class="node-btn">Код друга, Google Play</div>
+        </div>
+        <div class="node action" id="b2-2" style="left: 400px; top: 50px;">
+          <i data-lucide="library"></i><h4>Коллекция хомяков</h4><p>Фильтры, анимация</p>
+        </div>
+        <div class="node action" id="b2-3" style="left: 800px; top: 50px;">
+          <i data-lucide="award"></i><h4>Экран достижений</h4><p>Список, кнопка "Забрать"</p>
+        </div>
+        <div class="node action" id="b2-4" style="left: 1200px; top: 50px;">
+          <i data-lucide="settings"></i><h4>Экран настроек</h4><p>Звук, язык, поддержка</p>
+        </div>
+        <div class="node action" id="b2-5" style="left: 1600px; top: 50px; border-color: var(--green);">
+          <i data-lucide="map" style="color:var(--green)"></i><h4 style="color:var(--green)">Карта</h4><p>Переход по кнопке "Играть"</p>
+        </div>
+        <div class="node node-open" id="b2-6" style="left: 2000px; top: 50px;">
+          <i data-lucide="apple"></i><h4>Панель еды</h4><p>Возможен переход к Рецептам</p>
+        </div>
+        <div class="node node-open" id="b2-7" style="left: 2400px; top: 50px;">
+          <i data-lucide="users"></i><h4>Лавочка кандидатов</h4><p>Вариативная механика (3 вар.)</p>
+          <div class="node-btn">Резюме / Список / Карточки</div>
+        </div>
+        
+        <!-- Bottom Row Nodes -->
+        <div class="node node-open" id="b2-8" style="left: 0px; top: 750px;">
+          <i data-lucide="coins"></i><h4>Клик по деньгам</h4><p>Открытый вопрос: переход?</p>
+        </div>
+        <div class="node action" id="b2-9" style="left: 400px; top: 750px;">
+          <i data-lucide="gem"></i><h4>Магазин / Алмазы</h4><p>Отдельный экран покупки</p>
+        </div>
+        <div class="node action" id="b2-10" style="left: 800px; top: 750px;">
+          <i data-lucide="cpu"></i><h4>Меню автомата</h4><p>Панель улучшений</p>
+        </div>
+        <div class="node action" id="b2-11" style="left: 1200px; top: 750px;">
+          <i data-lucide="aperture"></i><h4>Панель колеса</h4><p>Выбор хомяка</p>
+        </div>
+        
+        <!-- Non clickable -->
+        <div class="node offline" id="b2-12" style="left: 2000px; top: 750px;">
+          <i data-lucide="lock" style="color:var(--red)"></i><h4>Некликабельные зоны</h4><p>Ларёк, покупатели, закрытые слоты</p>
+        </div>
+
+      </div>
+      
+      <div class="panels-container">
+        <div class="panel res">
+          <h3 class="res"><i data-lucide="check-circle"></i> Решения</h3>
+          <ul>
+            <li><i></i> Главное меню — центральный хаб.</li>
+            <li><i></i> Профиль открывается мини-панелью.</li>
+            <li><i></i> Достижения — отдельный список.</li>
+            <li><i></i> Кнопка «Играть» ведёт на карту.</li>
+            <li><i></i> Ларёк и заблокированные слоты не кликабельны.</li>
+          </ul>
+        </div>
+        <div class="panel desc">
+          <h3 class="desc"><i data-lucide="file-text"></i> Описание</h3>
+          <ul>
+            <li><i></i> Понятный, чистый хаб переходов.</li>
+            <li><i></i> Все окна имеют кнопку закрытия.</li>
+            <li><i></i> Кнопка назад не выходит из игры (выход в профиле).</li>
+          </ul>
+        </div>
+        <div class="panel open">
+          <h3 class="open"><i data-lucide="help-circle"></i> Открытые вопросы</h3>
+          <ul>
+            <li><i></i> Клик по уровню профиля?</li>
+            <li><i></i> Кнопка "Добавить друга"?</li>
+            <li><i></i> Механика клика по деньгам?</li>
+            <li><i></i> Точный вариант работы лавочки (список или резюме)?</li>
+            <li><i></i> Книга рецептов внутри панели еды?</li>
+            <li><i></i> Место кнопки кастомизации ларька?</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    
+    <!-- BLOCK 3: MAP AND LOCATIONS -->
+    <div class="giant-block" id="block3">
+      <div class="giant-title"><i data-lucide="map"></i> Блок 3. Карта и локации</div>
+      
+      <div class="scheme-area">
+        <svg class="edges-svg" width="100%" height="100%">
+          <g id="svg-edges-3"></g>
+        </svg>
+        <div id="labels-3"></div>
+        
+        <div class="node hub" id="b3-1" style="left: 0px; top: 250px;">
+          <i data-lucide="play"></i><h4>Кнопка "Играть"</h4><p>С промежуточной загрузкой?</p>
+        </div>
+        
+        <div class="node action" id="b3-2" style="left: 400px; top: 250px;">
+          <i data-lucide="map"></i><h4>Экран Карты</h4><p>Свободное перемещение</p>
+          <div class="node-btn">2D Топограф. / 3D-наклон</div>
+        </div>
+        
+        <div class="node node-open" id="b3-3" style="left: 900px; top: 100px;">
+          <i data-lucide="map-pin"></i><h4>Логика 1: Точки</h4><p>Клик по точке внутри локации</p>
+        </div>
+        
+        <div class="node node-open" id="b3-4" style="left: 900px; top: 400px;">
+          <i data-lucide="file-text"></i><h4>Логика 2: Карточка</h4><p>Карточка инфо -> Запуск игры</p>
+        </div>
+        
+        <div class="node action" id="b3-5" style="left: 1400px; top: 250px;">
+          <i data-lucide="gamepad-2"></i><h4>Мини-игра</h4><p>Процесс игры</p>
+        </div>
+        
+        <div class="node action" id="b3-6" style="left: 1800px; top: 250px;">
+          <i data-lucide="bar-chart"></i><h4>Экран результата</h4><p>Очки, полученная еда</p>
+        </div>
+        
+        <div class="node" id="b3-7" style="left: 1400px; top: 50px; border-color: var(--green);">
+          <i data-lucide="map" style="color:var(--green)"></i><h4 style="color:var(--green)">На карту (Зеленая)</h4>
+        </div>
+        
+        <div class="node" id="b3-8" style="left: 1400px; top: 500px; border-color: var(--text3);">
+          <i data-lucide="store" style="color:var(--text3)"></i><h4 style="color:var(--text3)">К бизнесу (Серая)</h4>
+        </div>
+
+      </div>
+      
+      <div class="panels-container">
+        <div class="panel res">
+          <h3 class="res"><i data-lucide="check-circle"></i> Решения</h3>
+          <ul>
+            <li><i></i> Карта — отдельный экран, двигается свободно.</li>
+            <li><i></i> Открытые и закрытые локации (серые) различаются.</li>
+            <li><i></i> Экран результата после мини-игры содержит 2 кнопки (на карту, к бизнесу).</li>
+          </ul>
+        </div>
+        <div class="panel desc">
+          <h3 class="desc"><i data-lucide="file-text"></i> Описание</h3>
+          <ul>
+            <li><i></i> Логика движения по карте и запуска активностей.</li>
+            <li><i></i> Красивый экран с ощущением исследования мира.</li>
+          </ul>
+        </div>
+        <div class="panel open">
+          <h3 class="open"><i data-lucide="help-circle"></i> Открытые вопросы</h3>
+          <ul>
+            <li><i></i> Финальное название ("Карта локаций", "Топографическая карта").</li>
+            <li><i></i> Визуальный тип: 2D вид сверху или 3D-уклон.</li>
+            <li><i></i> Как запускать: через точки на локации или общую карточку.</li>
+            <li><i></i> Нужен ли обязательный экран загрузки перед картой.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    
+  </div>
+</div>
+
+<script>
+  lucide.createIcons();
+  
+  // Connection Graph Logic
+  function connect(id1, id2, group, colorClass, text, direction='auto') {
+    const el1 = document.getElementById(id1);
+    const el2 = document.getElementById(id2);
+    if(!el1 || !el2) return;
+    
+    // Get coords relative to scheme-area
+    const b1 = el1.getBoundingClientRect();
+    const b2 = el2.getBoundingClientRect();
+    
+    const parent = el1.closest('.scheme-area').getBoundingClientRect();
+    
+    const x1 = b1.left - parent.left + b1.width/2;
+    const y1 = b1.top - parent.top + b1.height/2;
+    const x2 = b2.left - parent.left + b2.width/2;
+    const y2 = b2.top - parent.top + b2.height/2;
+    
+    // Calculate endpoints on the border (approximate rectangle)
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const angle = Math.atan2(dy, dx);
+    
+    // Just a fixed radius for border approximation
+    const r1x = b1.width/2 + 5; const r1y = b1.height/2 + 5;
+    const r2x = b2.width/2 + 5; const r2y = b2.height/2 + 5;
+    
+    let ax = x1, ay = y1, bx = x2, by = y2;
+    
+    if(direction === 'auto' || direction === 'right') {
+        ax = x1 + r1x; ay = y1;
+        bx = x2 - r2x; by = y2;
+    } else if(direction === 'down') {
+        ax = x1; ay = y1 + r1y;
+        bx = x2; by = y2 - r2y;
+    } else if(direction === 'up') {
+        ax = x1; ay = y1 - r1y;
+        bx = x2; by = y2 + r2y;
+    } else if(direction === 'diagonal') {
+        ax = x1 + Math.cos(angle)*r1x; ay = y1 + Math.sin(angle)*r1y;
+        bx = x2 - Math.cos(angle)*r2x; by = y2 - Math.sin(angle)*r2y;
+    }
+    
+    // If center to center difference is less than radius, they overlap.
+    
+    // Create SVG Path
+    let pathD = `M ${ax} ${ay} C ${(ax+bx)/2} ${ay}, ${(ax+bx)/2} ${by}, ${bx} ${by}`;
+    
+    if(direction === 'straight') {
+      pathD = `M ${ax} ${ay} L ${bx} ${by}`;
+    }
+    
+    const arrowMap = {
+      'yes': 'url(#arrow-yes)',
+      'no': 'url(#arrow-no)',
+      'neutral': 'url(#arrow-neu)',
+      '': 'url(#arrow)'
+    };
+    
+    const strokeClassMap = {
+      'yes': 'edge-line-yes',
+      'no': 'edge-line-no',
+      'neutral': 'edge-line-neutral',
+      '': ''
+    };
+    
+    const svgGroup = document.getElementById('svg-edges-' + group);
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', pathD);
+    path.setAttribute('class', 'edge-line ' + strokeClassMap[colorClass]);
+    path.setAttribute('marker-end', arrowMap[colorClass]);
+    
+    if(text === 'none') {
+       path.setAttribute('stroke-dasharray', '5');
+       path.setAttribute('marker-end', '');
+       path.style.stroke = 'rgba(244,63,94,0.5)';
+       path.style.animation = 'none';
+    }
+    
+    svgGroup.appendChild(path);
+    
+    // Add Label
+    if(text && text !== 'none') {
+        const labelsContainer = document.getElementById('labels-' + group);
+        const label = document.createElement('div');
+        label.className = 'edge-label ' + colorClass;
+        label.innerText = text;
+        // Position at center of curve
+        label.style.left = ((ax+bx)/2) + 'px';
+        label.style.top = ((ay+by)/2) + 'px';
+        labelsContainer.appendChild(label);
+    }
+  }
+
+  // Draw connections
+  // Block 1
+  connect('b1-1', 'b1-2', '1', '', '', 'right');
+  connect('b1-2', 'b1-3', '1', '', '', 'right');
+  connect('b1-3', 'b1-4', '1', 'neutral', 'none', 'down');
+  connect('b1-3', 'b1-5', '1', '', '', 'right');
+  connect('b1-5', 'b1-6', '1', 'yes', 'Да', 'diagonal');
+  connect('b1-6', 'b1-7', '1', '', '', 'right');
+  connect('b1-5', 'b1-8', '1', 'no', 'Нет', 'diagonal');
+  connect('b1-8', 'b1-9', '1', 'yes', 'Да', 'diagonal');
+  connect('b1-9', 'b1-10', '1', '', '', 'down');
+  connect('b1-8', 'b1-10', '1', 'no', 'Нет', 'diagonal');
+  
+  // Block 2
+  connect('b2-hub', 'b2-1', '2', '', '', 'diagonal');
+  connect('b2-hub', 'b2-2', '2', '', '', 'diagonal');
+  connect('b2-hub', 'b2-3', '2', '', '', 'diagonal');
+  connect('b2-hub', 'b2-4', '2', '', '', 'diagonal');
+  connect('b2-hub', 'b2-5', '2', '', '', 'diagonal');
+  connect('b2-hub', 'b2-6', '2', '', '', 'diagonal');
+  connect('b2-hub', 'b2-7', '2', '', '', 'diagonal');
+  connect('b2-hub', 'b2-8', '2', '', '', 'diagonal');
+  connect('b2-hub', 'b2-9', '2', '', '', 'diagonal');
+  connect('b2-hub', 'b2-10', '2', '', '', 'diagonal');
+  connect('b2-hub', 'b2-11', '2', '', '', 'diagonal');
+  connect('b2-hub', 'b2-12', '2', 'neutral', 'none', 'diagonal');
+
+  // Block 3
+  connect('b3-1', 'b3-2', '3', '', '', 'right');
+  connect('b3-2', 'b3-3', '3', '', '', 'diagonal');
+  connect('b3-2', 'b3-4', '3', '', '', 'diagonal');
+  connect('b3-3', 'b3-5', '3', '', '', 'diagonal');
+  connect('b3-4', 'b3-5', '3', '', '', 'diagonal');
+  connect('b3-5', 'b3-6', '3', '', '', 'right');
+  
+  // return loops
+  connect('b3-6', 'b3-7', '3', 'yes', 'Кнопка "На карту"', 'diagonal');
+  connect('b3-6', 'b3-8', '3', 'neutral', 'Кнопка "К бизнесу"', 'diagonal');
+
+
+  // Pan and Zoom Logic
+  const container = document.getElementById('canvas-container');
+  const canvas = document.getElementById('canvas');
+  const btnIn = document.getElementById('zoom-in');
+  const btnOut = document.getElementById('zoom-out');
+  const btnReset = document.getElementById('zoom-reset');
+
+  let scale = 0.4;
+  let panning = false;
+  let pointX = 50;
+  let pointY = 50;
+  let startX = 0;
+  let startY = 0;
+  
+  const setTransform = () => {
+    canvas.style.transform = `translate(${pointX}px, ${pointY}px) scale(${scale})`;
+  }
+  
+  container.onmousedown = (e) => {
+    e.preventDefault();
+    panning = true;
+    startX = e.clientX - pointX;
+    startY = e.clientY - pointY;
+    container.style.cursor = 'grabbing';
+  }
+  
+  container.onmouseup = () => { panning = false; container.style.cursor = 'grab'; }
+  container.onmouseleave = () => { panning = false; container.style.cursor = 'grab'; }
+  
+  container.onmousemove = (e) => {
+    if (!panning) return;
+    pointX = e.clientX - startX;
+    pointY = e.clientY - startY;
+    setTransform();
+  }
+  
+  container.onwheel = (e) => {
+    e.preventDefault();
+    const xs = (e.clientX - pointX) / scale;
+    const ys = (e.clientY - pointY) / scale;
+    const delta = -e.deltaY;
+    
+    if (delta > 0) scale *= 1.1;
+    else scale /= 1.1;
+    
+    scale = Math.max(0.1, Math.min(scale, 3));
+    
+    pointX = e.clientX - xs * scale;
+    pointY = e.clientY - ys * scale;
+    setTransform();
+  }
+  
+  btnIn.onclick = () => { scale *= 1.2; setTransform(); }
+  btnOut.onclick = () => { scale /= 1.2; setTransform(); }
+  btnReset.onclick = () => { scale = 0.4; pointX = 50; pointY = 50; setTransform(); }
+  
+  // Initialize scale
+  setTransform();
+  
+  // Re-draw connections on window resize just in case
+  window.addEventListener('resize', () => {
+     // the coordinates are absolute so they don't really change on window resize
+  });
+
+</script>
+</body>
+</html>
